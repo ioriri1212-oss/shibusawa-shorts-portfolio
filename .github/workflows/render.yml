@@ -1,0 +1,47 @@
+name: render-shorts
+
+# ポートフォリオ用公開版ワークフロー（手動実行）
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: "書き出す台本ファイル（例: examples/quotes.sample.json）"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      voicevox:
+        image: voicevox/voicevox_engine:cpu-latest
+        ports:
+          - 50021:50021
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk
+          pip install pillow numpy
+      - name: Render shorts
+        run: python3 render.py "${{ inputs.batch }}"
+      - name: Make release notes
+        run: python3 make_notes.py "${{ inputs.batch }}" > notes.md
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "render-${{ github.run_number }}" out/*.mp4 \
+            --title "render ${{ github.run_number }}" \
+            --notes-file notes.md
